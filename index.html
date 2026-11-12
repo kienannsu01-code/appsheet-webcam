@@ -56,11 +56,16 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwt-S6z4rns38YUTpLWQ-ew
 const KEY = '17111983';   // phải giống KEY trong Code.gs
 const MODE = 'hybrid';             // 'hybrid' = đọc trên máy, tem đọc kém thì đọc lại bằng Google | 'local' = chỉ đọc trên máy | 'server' = luôn dùng Google (chỉ quét tay)
 const LANG = 'vie';
-const MIN_CONF = 55, LOW_CONF = 75, FLUSH_MS = 4000, FLUSH_N = 40, MAX_W = 1600;
+const MIN_CONF = 55, LOW_CONF = 75, FLUSH_MS = 2500, FLUSH_N = 20, MAX_W = 1400;
+// Bộ phát hiện thay tem: lấy mẫu ảnh nhẹ, không chạy OCR liên tục.
+const SAMPLE_MS = 180, CHANGE_THRESHOLD = 8.5, STABLE_DIFF = 2.8;
+const STABLE_MS = 520, INITIAL_STABLE_MS = 900, MAX_AUTO_JOBS = 20;
 // =====================
 const $ = id => document.getElementById(id), sleep = ms => new Promise(r => setTimeout(r, ms));
-let worker = null, localOK = false, auto = true, armed = true, miss = 0, low = 0, lastText = '';
+let worker = null, localOK = false, auto = true, low = 0;
 let jobs = [], queue = [], saved = 0, sending = false, stream = null, audio = null;
+let detect = { phase: 'INIT', baseline: null, previous: null, changeHits: 0, stableAt: 0 };
+let autoLoopStarted = false;
 let orders = [], giaoList = [], cur = { giao: '', don: '' };
 try { queue = JSON.parse(localStorage.getItem('q') || '[]'); } catch (e) {}
 
@@ -104,7 +109,7 @@ function fillDon(g, keep){
   cur.don = (keep && list.some(o => o.don === keep)) ? keep : (list.length === 1 ? list[0].don : '');
   s.value = cur.don; saveCur();
 }
-function saveCur(){ try { localStorage.setItem('cur', JSON.stringify(cur)); } catch (e) {} lastText = ''; armed = true; }
+function saveCur(){ try { localStorage.setItem('cur', JSON.stringify(cur)); } catch (e) {} resetDetect(); }
 $('giao').oninput = e => { cur.giao = ''; fillDon(''); renderSug(e.target.value); };
 $('giao').onfocus = e => { e.target.select(); renderSug(e.target.value); };
 $('giao').onkeydown = e => { if (e.key === 'Enter') { const b = $('sug').firstChild; if (b) pickGiao(b.textContent); } };
@@ -143,6 +148,78 @@ function grab(src){
   x.drawImage(v, c0.x, c0.y, c0.w, c0.h, 0, 0, c.width, c.height);
   return c;
 }
+// Ảnh thu nhỏ chỉ dùng để phát hiện tem thay đổi; không đưa ảnh này đi OCR.
+function signature(){
+  const v = $('cam');
+  if (!stream || !v.videoWidth) return null;
+  const W = v.videoWidth, H = v.videoHeight;
+  const c = document.createElement('canvas'); c.width = 80; c.height = 48;
+  const x = c.getContext('2d', { willReadFrequently: true });
+  x.filter = 'grayscale(1)';
+  x.drawImage(v, W*.05, H*.26, W*.9, H*.34, 0, 0, c.width, c.height);
+  return x.getImageData(0, 0, c.width, c.height).data;
+}
+function imageDiff(a,b){
+  if (!a || !b || a.length !== b.length) return 999;
+  let sum = 0;
+  for (let i=0; i<a.length; i+=4) sum += Math.abs(a[i]-b[i]);
+  return sum / (a.length/4);
+}
+function resetDetect(){
+  detect = { phase: 'INIT', baseline: null, previous: null, changeHits: 0, stableAt: 0 };
+  $('first').textContent = ready_() ? 'Đưa tem vào khung' : 'Tìm và chọn Giao hàng';
+}
+function captureAuto(sig){
+  if (!auto || !ready_()) return;
+  if (jobs.filter(j => !j.manual).length >= MAX_AUTO_JOBS) {
+    $('first').textContent = 'Đang xử lý nhiều tem – vui lòng chờ';
+    return;
+  }
+  const cv = grab();
+  if (!cv) return;
+  jobs.push({ cv: cv, g: cur.giao, d: cur.don, manual: false });
+  detect.baseline = sig;
+  detect.previous = sig;
+  detect.phase = 'WAIT_CHANGE';
+  detect.changeHits = 0;
+  detect.stableAt = 0;
+  ui();
+  $('first').textContent = 'Đã nhận tem – đang đọc…';
+}
+// Máy chỉ lấy mẫu 5–6 lần/giây. OCR chỉ chạy sau khi thấy ảnh thay đổi và ổn định.
+async function detectionLoop(){
+  while (true) {
+    if (!auto || !stream || !localOK || !ready_()) { await sleep(250); continue; }
+    const sig = signature();
+    if (!sig) { await sleep(SAMPLE_MS); continue; }
+    const now = performance.now();
+    if (detect.phase === 'INIT') {
+      detect.baseline = sig; detect.previous = sig; detect.stableAt = now;
+      detect.phase = 'INITIAL_STABLE';
+      $('first').textContent = 'Giữ tem ổn định trong khung…';
+    } else if (detect.phase === 'INITIAL_STABLE') {
+      const motion = imageDiff(sig, detect.previous);
+      if (motion > STABLE_DIFF) detect.stableAt = now;
+      if (now - detect.stableAt >= INITIAL_STABLE_MS) captureAuto(sig);
+    } else if (detect.phase === 'WAIT_CHANGE') {
+      const change = imageDiff(sig, detect.baseline);
+      if (change >= CHANGE_THRESHOLD) detect.changeHits++;
+      else detect.changeHits = 0;
+      if (detect.changeHits >= 2) {
+        detect.phase = 'SETTLING'; detect.stableAt = 0;
+        $('first').textContent = 'Phát hiện tem mới – đang chờ ổn định…';
+      }
+    } else if (detect.phase === 'SETTLING') {
+      const motion = imageDiff(sig, detect.previous);
+      if (motion <= STABLE_DIFF) {
+        if (!detect.stableAt) detect.stableAt = now;
+        if (now - detect.stableAt >= STABLE_MS) captureAuto(sig);
+      } else detect.stableAt = 0;
+    }
+    detect.previous = sig;
+    await sleep(SAMPLE_MS);
+  }
+}
 // Đọc cả tem, rồi đọc lại riêng dòng đầu (phóng to, chế độ 1 dòng) để chính xác hơn
 async function readLocal(cv){
   const { data } = await worker.recognize(cv);
@@ -166,18 +243,19 @@ async function readLocal(cv){
 }
 const serverOcr = cv => api('ocr', { image: cv.toDataURL('image/jpeg', .85).split(',')[1] }).then(j => tidy(j.text));
 
-// ===== 4) Chạm = chụp ngay, đọc chạy nền =====
+// ===== 4) Chụp tay và bộ phát hiện thay tem tự động =====
 function tap(){
   if ($('sug').style.display === 'block') { $('sug').style.display = 'none'; return; }
   if (!ready_()) { $('first').textContent = 'Chọn Giao hàng và Đơn hàng trước'; return; }
   if (!stream) return $('file').click();
   const cv = grab(); if (!cv) return;
-  jobs.push({ cv: cv, g: cur.giao, d: cur.don }); ui(); flash('ok');
+  jobs.push({ cv: cv, g: cur.giao, d: cur.don, manual: true }); ui(); flash('ok');
+  if (auto) { const sig = signature(); if (sig) { detect.baseline = sig; detect.previous = sig; detect.phase = 'WAIT_CHANGE'; detect.changeHits = 0; detect.stableAt = 0; } }
   if (navigator.vibrate) navigator.vibrate(20);
 }
 $('cam').onclick = $('shot').onclick = tap;
 $('file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (!f || !ready_()) return;
-  const g = cur.giao, d = cur.don, im = new Image(); im.onload = () => { jobs.push({ cv: grab(im), g: g, d: d }); ui(); }; im.src = URL.createObjectURL(f); };
+  const g = cur.giao, d = cur.don, im = new Image(); im.onload = () => { const cv = grab(im); if (cv) { jobs.push({ cv: cv, g: g, d: d, manual: true }); ui(); } URL.revokeObjectURL(im.src); }; im.src = URL.createObjectURL(f); };
 
 async function scan(manual, job){
   const t0 = performance.now(), cv = job.cv;
@@ -186,37 +264,49 @@ async function scan(manual, job){
     if (localOK && MODE !== 'server') { const r = await readLocal(cv); text = r.text; conf = r.conf; }
     const weak = conf < LOW_CONF;
     if (!weak) low = 0;
-    if (MODE !== 'local' && weak && (manual || !localOK || (text.length >= 3 && ++low >= 3))) {
-      $('first').textContent = 'Đang đọc chính xác…'; low = -5;
-      try { text = await serverOcr(cv); conf = 100; via = 'Google'; } catch (e) { showErr('OCR Google lỗi: ' + e.message); }
+    // Hybrid: hạn chế gọi Google; chỉ gọi khi OCR trên máy yếu liên tiếp hoặc quét tay.
+    if (MODE !== 'local' && weak && (manual || !localOK || (text.length >= 3 && ++low >= 2))) {
+      $('first').textContent = 'Đang đọc dự phòng…'; low = 0;
+      try { text = await serverOcr(cv); conf = text ? 100 : 0; via = 'Google'; }
+      catch (e) { showErr('OCR Google lỗi: ' + e.message); }
     }
     const first = text.split('\n')[0] || '';
-    const good = first.length >= 3 && conf >= MIN_CONF;
+    const good = first.trim().length >= 3 && conf >= MIN_CONF;
     if (manual ? !text : !good) {
-      if (!manual) { if (++miss >= 3) { armed = true; low = 0; } }
-      else { flash('bad'); beep(false); $('first').textContent = 'Không đọc được, quét lại'; }
+      flash('bad'); beep(false);
+      $('first').textContent = manual ? 'Không đọc được, hãy căn tem và QUÉT lại' : 'Không đọc rõ tem – điều chỉnh tem rồi đưa lại vào khung';
+      $('meta').textContent = job.g + ' · ' + job.d + ' · OCR không đạt';
       return;
     }
-    miss = 0;
-    if (!manual && !armed && text === lastText) return;   // tem cũ vẫn đang trong khung
-    armed = false; lastText = text;
     const item = { t: Date.now(), giao: job.g, don: job.d, text: text };
     if (conf < LOW_CONF) item.image = cv.toDataURL('image/jpeg', .6).split(',')[1];
     queue.push(item); persist(); ui(); flash('ok'); beep(true);
-    $('first').textContent = first; $('txt').textContent = text.split('\n').slice(1).join('\n');
-    $('meta').textContent = job.g + ' · ' + job.d + ' · ' + via + ' ' + Math.round(performance.now() - t0) + ' ms';
+    $('first').textContent = first;
+    $('txt').textContent = text.split('\n').slice(1).join('\n');
+    $('meta').textContent = job.g + ' · ' + job.d + ' · ' + via + ' · ' + Math.round(performance.now() - t0) + ' ms';
     if (queue.length >= FLUSH_N) flush();
-  } catch (e) { $('first').textContent = 'Lỗi đọc, quét lại'; showErr(String(e.message || e)); }
-}
-async function loop(){
-  while (true) {
-    if (jobs.length) { await scan(true, jobs.shift()); ui(); }
-    else if (auto && stream && localOK && ready_()) { const cv = grab(); if (cv) await scan(false, { cv: cv, g: cur.giao, d: cur.don }); }
-    await sleep(120);
+  } catch (e) {
+    $('first').textContent = 'Lỗi đọc tem – tiếp tục quét tem sau';
+    showErr(String(e.message || e));
   }
 }
-$('auto').onclick = () => { auto = !auto; $('auto').classList.toggle('on', auto); $('auto').textContent = 'Tự quét: ' + (auto ? 'Bật' : 'Tắt'); armed = true; };
-$('undo').onclick = () => { if (queue.length) { queue.pop(); persist(); ui(); lastText = ''; armed = true; $('first').textContent = 'Đã hủy tem vừa quét'; $('txt').textContent = ''; $('meta').textContent = ''; } else $('first').textContent = 'Tem đó đã gửi lên sheet'; };
+async function jobLoop(){
+  while (true) {
+    if (jobs.length) {
+      const job = jobs.shift();
+      await scan(!!job.manual, job);
+      ui();
+    } else await sleep(60);
+  }
+}
+$('auto').onclick = () => {
+  auto = !auto;
+  $('auto').classList.toggle('on', auto);
+  $('auto').textContent = 'Tự quét: ' + (auto ? 'Bật' : 'Tắt');
+  if (auto) resetDetect();
+  else $('first').textContent = 'Đã tạm dừng tự quét – có thể bấm QUÉT';
+};
+$('undo').onclick = () => { if (queue.length) { queue.pop(); persist(); ui(); $('first').textContent = 'Đã hủy tem vừa quét'; $('txt').textContent = ''; $('meta').textContent = ''; } else $('first').textContent = 'Tem đó đã gửi lên sheet'; };
 
 // ===== 5) Gửi nền theo lô =====
 function flush(){
@@ -228,7 +318,7 @@ function flush(){
 setInterval(flush, FLUSH_MS);
 window.addEventListener('beforeunload', e => { if (queue.length) { e.preventDefault(); e.returnValue = ''; } });
 if (API_URL.indexOf('http') !== 0) showErr('Chưa dán link /exec của Apps Script vào API_URL trong Index.html');
-ui(); startCam(); startOcr().then(loop);
+ui(); startCam(); startOcr().then(() => { if (!autoLoopStarted) { autoLoopStarted = true; detectionLoop(); jobLoop(); } });
 </script>
 </body>
 </html>
