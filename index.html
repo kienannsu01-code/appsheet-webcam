@@ -10,32 +10,41 @@
   :root{--denim:#1d3557;--ink:#14213d;--amber:#ffb703;--ok:#2fbf71;--err:#e5383b}
   *{box-sizing:border-box}
   html,body{height:100%;margin:0;background:#000;color:#fff;font-family:'Be Vietnam Pro',system-ui,sans-serif;overflow:hidden}
-  #top{position:absolute;top:0;left:0;right:0;z-index:3;display:flex;gap:8px;padding:10px;padding-top:calc(10px + env(safe-area-inset-top));background:rgba(20,33,61,.92);align-items:center}
-  #order{flex:1;min-width:0;font:inherit;font-size:15px;padding:10px;border-radius:10px;border:0}
-  .pill{background:var(--amber);color:var(--ink);font-weight:800;border-radius:20px;padding:6px 12px;font-size:14px;white-space:nowrap}
+  #top{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;flex-wrap:wrap;gap:8px;padding:10px;padding-top:calc(10px + env(safe-area-inset-top));background:rgba(20,33,61,.94);align-items:center}
+  #pick{position:relative;flex:1 1 42%;min-width:0}
+  #giao,#don{width:100%;font:inherit;font-size:16px;padding:10px;border-radius:10px;border:0;background:#fff;color:var(--ink)}
+  #don{flex:1 1 42%;min-width:0}
+  #sug{position:absolute;top:calc(100% + 4px);left:0;right:0;max-height:42vh;overflow:auto;background:#fff;color:var(--ink);border-radius:10px;display:none;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+  #sug button{display:block;width:100%;text-align:left;background:none;color:var(--ink);border-radius:0;padding:12px;font-weight:600;border-bottom:1px solid #e3e7ef}
+  .pill{background:var(--amber);color:var(--ink);font-weight:800;border-radius:20px;padding:5px 12px;font-size:13px;white-space:nowrap}
   #pend{background:#fff}
-  #err{position:absolute;top:64px;left:10px;right:10px;z-index:3;background:var(--err);border-radius:10px;padding:8px 12px;font-size:14px;font-weight:600;display:none}
+  #err{position:absolute;top:118px;left:10px;right:10px;z-index:4;background:var(--err);border-radius:10px;padding:8px 12px;font-size:14px;font-weight:600;display:none}
   #cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-  #guide{position:absolute;left:5%;right:5%;top:22%;height:36%;border:3px solid var(--amber);border-radius:14px;box-shadow:0 0 0 100vmax rgba(0,0,0,.35);pointer-events:none;transition:border-color .15s}
+  #guide{position:absolute;left:5%;right:5%;top:26%;height:34%;border:3px solid var(--amber);border-radius:14px;box-shadow:0 0 0 100vmax rgba(0,0,0,.35);pointer-events:none;transition:border-color .15s}
   #guide.ok{border-color:var(--ok)}#guide.bad{border-color:var(--err)}
-  #bottom{position:absolute;left:0;right:0;bottom:0;z-index:3;padding:12px 12px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(0,0,0,.85) 35%);display:grid;gap:10px}
-  #size{font-size:32px;font-weight:800;line-height:1.1}
-  #txt{font-size:13px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:18px}
+  #bottom{position:absolute;left:0;right:0;bottom:0;z-index:3;padding:12px 12px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(0,0,0,.88) 30%);display:grid;gap:8px}
+  #first{font-size:26px;font-weight:800;line-height:1.15;word-break:break-all}
+  #txt{font-size:13px;opacity:.9;white-space:pre-wrap;max-height:5.6em;overflow:hidden}
+  #meta{font-size:12px;opacity:.7;min-height:16px}
   #row{display:flex;gap:10px}
   button{font:inherit;font-weight:800;border:0;border-radius:14px;padding:14px;cursor:pointer}
   #shot{flex:1;background:var(--amber);color:var(--ink);font-size:20px;padding:18px}
   #auto{background:#fff;color:var(--ink)}#auto.on{background:var(--ok);color:#fff}
   #undo{background:rgba(255,255,255,.18);color:#fff}
-  button:focus-visible,#order:focus-visible{outline:3px solid #fff;outline-offset:2px}
+  button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #fff;outline-offset:2px}
 </style>
 </head>
 <body>
-<div id="top"><select id="order"><option>Đang tải…</option></select><span class="pill" id="saved">Đã lưu 0</span><span class="pill" id="pend">Chờ 0</span></div>
+<div id="top">
+  <div id="pick"><input id="giao" type="search" placeholder="Tìm Giao hàng" autocomplete="off" aria-label="Tìm Giao hàng"><div id="sug"></div></div>
+  <select id="don" disabled aria-label="Đơn hàng"><option value="">Đơn hàng</option></select>
+  <span class="pill" id="saved">Đã lưu 0</span><span class="pill" id="pend">Chờ 0</span>
+</div>
 <div id="err" role="alert"></div>
 <video id="cam" playsinline muted autoplay></video>
 <div id="guide"></div>
 <div id="bottom">
-  <div><div id="size">Đang khởi động…</div><div id="txt"></div></div>
+  <div><div id="first">Đang khởi động…</div><div id="txt"></div><div id="meta"></div></div>
   <div id="row"><button id="auto" class="on">Tự quét: Bật</button><button id="shot">QUÉT</button><button id="undo">Hủy</button></div>
 </div>
 <input id="file" type="file" accept="image/*" capture="environment" hidden>
@@ -43,15 +52,16 @@
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
 <script>
 // ===== CẤU HÌNH =====
-const API_URL = 'https://script.google.com/macros/s/AKfycbyKBYeAlz5CJzbYf52xYELGFKpOK-Q7N1kfbMOlrdjW3gbD2Xlp6MIgCYv8w1_apse-iw/exec';
+const API_URL = 'https://script.google.com/macros/s/AKfycbwt-S6z4rns38YUTpLWQ-ewlzeli-KL8Sfl-09qd4IZFkqbTXroXdpUZBs2r51oDMT6RQ/exec';
 const KEY = '17111983';   // phải giống KEY trong Code.gs
-const MODE = 'hybrid';             // 'hybrid' | 'server' | 'local' (xem hướng dẫn)
+const MODE = 'hybrid';             // 'hybrid' = đọc trên máy, tem đọc kém thì đọc lại bằng Google | 'local' = chỉ đọc trên máy | 'server' = luôn dùng Google (chỉ quét tay)
 const LANG = 'vie';
 const MIN_CONF = 55, LOW_CONF = 75, FLUSH_MS = 4000, FLUSH_N = 40, MAX_W = 1600;
 // =====================
 const $ = id => document.getElementById(id), sleep = ms => new Promise(r => setTimeout(r, ms));
 let worker = null, localOK = false, auto = true, armed = true, miss = 0, low = 0, lastText = '';
 let jobs = [], queue = [], saved = 0, sending = false, stream = null, audio = null;
+let orders = [], giaoList = [], cur = { giao: '', don: '' };
 try { queue = JSON.parse(localStorage.getItem('q') || '[]'); } catch (e) {}
 
 const api = (action, p) => fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -64,112 +74,151 @@ const flash = c => { const g = $('guide'); g.className = c; setTimeout(() => g.c
 function beep(ok){ try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); const o = audio.createOscillator(), g = audio.createGain();
   o.frequency.value = ok ? 880 : 220; g.gain.value = .15; o.connect(g); g.connect(audio.destination); o.start(); o.stop(audio.currentTime + (ok ? .08 : .25)); } catch (e) {}
   if (navigator.vibrate) navigator.vibrate(ok ? 40 : [80, 60, 80]); }
-const clean = t => t.replace(/\n{2,}/g, '\n').trim();
-function parseSize(t){ const m = t.toUpperCase().replace(/\s+/g, ' ').match(/\b(\d?X{1,3}[SL]|XS|S|M|L|\d{2,3}[A-Z]?)\s*[X×*\/]\s*(\d{1,3})\b/); return m ? m[1] + ' x ' + m[2] : ''; }
+// Giữ nguyên các dòng như trên tem; chỉ bỏ khoảng trắng cuối dòng và dòng trống ở đầu/cuối
+const tidy = t => String(t).replace(/\r/g, '').split('\n').map(l => l.replace(/\s+$/, '')).join('\n').replace(/^\n+|\n+$/g, '');
+const norm = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-// 1) Danh sách đơn hàng
+// ===== 1) Tìm Giao hàng -> chọn Đơn hàng =====
 api('orders').then(j => {
-  const s = $('order'); s.innerHTML = '';
-  j.orders.forEach((o, i) => { const p = document.createElement('option'); p.value = i; p.textContent = o.giao + ' · ' + o.don; p.dataset.g = o.giao; p.dataset.d = o.don; s.appendChild(p); });
-  try { const v = localStorage.getItem('ord'); if (v && s.querySelector('option[value="' + v + '"]')) s.value = v; } catch (e) {}
-}).catch(e => { $('order').innerHTML = '<option>Lỗi nối Google Sheet</option>'; showErr('Không nối được Google Sheet: ' + e.message); });
-$('order').onchange = () => { try { localStorage.setItem('ord', $('order').value); } catch (e) {} lastText = ''; armed = true; };
+  orders = j.orders; giaoList = Array.from(new Set(orders.map(o => o.giao)));
+  try { const c = JSON.parse(localStorage.getItem('cur') || 'null'); if (c && giaoList.indexOf(c.giao) >= 0) { cur.giao = c.giao; $('giao').value = c.giao; fillDon(c.giao, c.don); } } catch (e) {}
+  if (!cur.giao) $('first').textContent = 'Tìm và chọn Giao hàng';
+}).catch(e => showErr('Không nối được Google Sheet: ' + e.message));
 
-// 2) Camera mở ngay khi vào app
+function renderSug(q){
+  const n = norm(q), sug = $('sug'); sug.innerHTML = '';
+  giaoList.filter(g => norm(g).indexOf(n) >= 0).slice(0, 8).forEach(g => {
+    const b = document.createElement('button'); b.textContent = g;
+    b.onpointerdown = ev => { ev.preventDefault(); pickGiao(g); };
+    sug.appendChild(b);
+  });
+  sug.style.display = sug.children.length ? 'block' : 'none';
+}
+function pickGiao(g){ cur.giao = g; $('giao').value = g; $('sug').style.display = 'none'; $('giao').blur(); fillDon(g); }
+function fillDon(g, keep){
+  const s = $('don'), list = orders.filter(o => o.giao === g); s.innerHTML = ''; cur.don = '';
+  if (!g || !list.length) { s.disabled = true; s.innerHTML = '<option value="">Đơn hàng</option>'; saveCur(); return; }
+  s.disabled = false;
+  if (list.length > 1) s.innerHTML = '<option value="">— Chọn đơn hàng —</option>';
+  list.forEach(o => { const p = document.createElement('option'); p.value = o.don; p.textContent = o.don; s.appendChild(p); });
+  cur.don = (keep && list.some(o => o.don === keep)) ? keep : (list.length === 1 ? list[0].don : '');
+  s.value = cur.don; saveCur();
+}
+function saveCur(){ try { localStorage.setItem('cur', JSON.stringify(cur)); } catch (e) {} lastText = ''; armed = true; }
+$('giao').oninput = e => { cur.giao = ''; fillDon(''); renderSug(e.target.value); };
+$('giao').onfocus = e => { e.target.select(); renderSug(e.target.value); };
+$('giao').onkeydown = e => { if (e.key === 'Enter') { const b = $('sug').firstChild; if (b) pickGiao(b.textContent); } };
+$('don').onchange = () => { cur.don = $('don').value; saveCur(); };
+const ready_ = () => !!(cur.giao && cur.don);
+
+// ===== 2) Camera mở ngay =====
 async function startCam(){
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
     $('cam').srcObject = stream; await $('cam').play();
     try { await stream.getVideoTracks()[0].applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (e) {}
-  } catch (e) {
-    showErr('Camera bị chặn (' + (e.name || 'lỗi') + '). Cho phép camera cho trang này rồi tải lại. Tạm thời dùng nút QUÉT để mở camera điện thoại.');
-  }
+  } catch (e) { showErr('Camera bị chặn (' + (e.name || 'lỗi') + '). Cho phép camera cho trang này rồi tải lại. Tạm thời dùng nút QUÉT để mở camera điện thoại.'); }
 }
 
-// 3) Bộ đọc chữ trên máy (nếu lỗi vẫn chạy được bằng OCR Google)
+// ===== 3) Bộ đọc chữ =====
 async function startOcr(){
   if (MODE !== 'server') {
     try {
-      $('size').textContent = 'Đang nạp bộ đọc chữ…';
+      $('first').textContent = 'Đang nạp bộ đọc chữ…';
       worker = await Tesseract.createWorker(LANG, 1, { logger: () => {} });
       await worker.setParameters({ tessedit_pageseg_mode: '6', preserve_interword_spaces: '1' });
       localOK = true;
     } catch (e) { showErr('Không nạp được bộ đọc trên máy, dùng OCR Google (chậm hơn).'); }
   }
   if (!localOK) { auto = false; $('auto').style.display = 'none'; }
-  $('size').textContent = auto ? 'Đưa tem vào khung' : 'Đưa tem vào khung rồi bấm QUÉT';
+  $('first').textContent = ready_() ? 'Đưa tem vào khung' : 'Tìm và chọn Giao hàng';
 }
-
 function grab(src){
   const v = src || $('cam'), W = v.videoWidth || v.naturalWidth, H = v.videoHeight || v.naturalHeight;
   if (!W) return null;
-  const c0 = src ? { x: 0, y: 0, w: W, h: H } : { x: W * .05, y: H * .22, w: W * .9, h: H * .36 };
+  const c0 = src ? { x: 0, y: 0, w: W, h: H } : { x: W * .05, y: H * .26, w: W * .9, h: H * .34 };
   const k = Math.min(1, MAX_W / c0.w), c = document.createElement('canvas');
   c.width = Math.round(c0.w * k); c.height = Math.round(c0.h * k);
   const x = c.getContext('2d'); x.filter = 'grayscale(1)';
   x.drawImage(v, c0.x, c0.y, c0.w, c0.h, 0, 0, c.width, c.height);
   return c;
 }
-const serverOcr = cv => api('ocr', { image: cv.toDataURL('image/jpeg', .85).split(',')[1] }).then(j => j.text);
+// Đọc cả tem, rồi đọc lại riêng dòng đầu (phóng to, chế độ 1 dòng) để chính xác hơn
+async function readLocal(cv){
+  const { data } = await worker.recognize(cv);
+  let lines = tidy(data.text).split('\n'), conf = Math.round(data.confidence);
+  const L = data.lines && data.lines[0];
+  if (L && L.bbox && lines.length) {
+    try {
+      const b = L.bbox, p = 8, x0 = Math.max(0, b.x0 - p), y0 = Math.max(0, b.y0 - p);
+      const w = Math.min(cv.width, b.x1 + p) - x0, h = Math.min(cv.height, b.y1 + p) - y0;
+      if (w > 20 && h > 8) {
+        const k = Math.min(3, 2400 / w), c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
+        c.getContext('2d').drawImage(cv, x0, y0, w, h, 0, 0, c.width, c.height);
+        await worker.setParameters({ tessedit_pageseg_mode: '7' });
+        const r = await worker.recognize(c);
+        const first = tidy(r.data.text).split('\n')[0];
+        if (first && r.data.confidence >= (L.confidence || 0) - 5) lines[0] = first;
+      }
+    } catch (e) {} finally { try { await worker.setParameters({ tessedit_pageseg_mode: '6' }); } catch (e) {} }
+  }
+  return { text: lines.join('\n'), conf: conf };
+}
+const serverOcr = cv => api('ocr', { image: cv.toDataURL('image/jpeg', .85).split(',')[1] }).then(j => tidy(j.text));
 
-// 4) Chạm = chụp ngay, đọc chữ chạy nền, có thể chụp tem kế tiếp liền
+// ===== 4) Chạm = chụp ngay, đọc chạy nền =====
 function tap(){
-  const op = $('order').selectedOptions[0];
-  if (!op || !op.dataset.d) { $('size').textContent = 'Chọn đơn hàng trước'; return; }
+  if ($('sug').style.display === 'block') { $('sug').style.display = 'none'; return; }
+  if (!ready_()) { $('first').textContent = 'Chọn Giao hàng và Đơn hàng trước'; return; }
   if (!stream) return $('file').click();
   const cv = grab(); if (!cv) return;
-  jobs.push({ cv: cv, g: op.dataset.g, d: op.dataset.d }); ui(); flash('ok');
+  jobs.push({ cv: cv, g: cur.giao, d: cur.don }); ui(); flash('ok');
   if (navigator.vibrate) navigator.vibrate(20);
 }
 $('cam').onclick = $('shot').onclick = tap;
-$('file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  const op = $('order').selectedOptions[0]; if (!op || !op.dataset.d) return;
-  const im = new Image(); im.onload = () => { jobs.push({ cv: grab(im), g: op.dataset.g, d: op.dataset.d }); ui(); }; im.src = URL.createObjectURL(f); };
+$('file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (!f || !ready_()) return;
+  const g = cur.giao, d = cur.don, im = new Image(); im.onload = () => { jobs.push({ cv: grab(im), g: g, d: d }); ui(); }; im.src = URL.createObjectURL(f); };
 
 async function scan(manual, job){
   const t0 = performance.now(), cv = job.cv;
   try {
     let text = '', conf = 0, via = 'máy';
-    if (localOK && MODE !== 'server') { const { data } = await worker.recognize(cv); text = clean(data.text); conf = Math.round(data.confidence); }
-    let size = parseSize(text);
-    const reliable = !!size && conf >= LOW_CONF;
-    if (reliable) low = 0;
-    if (MODE !== 'local' && !reliable && (manual || !localOK || (text.length >= 6 && ++low >= 3))) {
-      $('size').textContent = 'Đang đọc chính xác…'; low = -5;
-      try { text = clean(await serverOcr(cv)); size = parseSize(text); conf = 100; via = 'Google'; } catch (e) { showErr('OCR Google lỗi: ' + e.message); }
+    if (localOK && MODE !== 'server') { const r = await readLocal(cv); text = r.text; conf = r.conf; }
+    const weak = conf < LOW_CONF;
+    if (!weak) low = 0;
+    if (MODE !== 'local' && weak && (manual || !localOK || (text.length >= 3 && ++low >= 3))) {
+      $('first').textContent = 'Đang đọc chính xác…'; low = -5;
+      try { text = await serverOcr(cv); conf = 100; via = 'Google'; } catch (e) { showErr('OCR Google lỗi: ' + e.message); }
     }
-    const good = !!size && conf >= MIN_CONF;
+    const first = text.split('\n')[0] || '';
+    const good = first.length >= 3 && conf >= MIN_CONF;
     if (manual ? !text : !good) {
       if (!manual) { if (++miss >= 3) { armed = true; low = 0; } }
-      else { flash('bad'); beep(false); $('size').textContent = 'Không đọc được, quét lại'; }
+      else { flash('bad'); beep(false); $('first').textContent = 'Không đọc được, quét lại'; }
       return;
     }
     miss = 0;
-    if (!manual && !armed && text === lastText) return;
+    if (!manual && !armed && text === lastText) return;   // tem cũ vẫn đang trong khung
     armed = false; lastText = text;
-    const item = { t: Date.now(), giao: job.g, don: job.d, text: text, size: size };
+    const item = { t: Date.now(), giao: job.g, don: job.d, text: text };
     if (conf < LOW_CONF) item.image = cv.toDataURL('image/jpeg', .6).split(',')[1];
     queue.push(item); persist(); ui(); flash('ok'); beep(true);
-    $('size').textContent = size || '(không có cỡ x giàng)';
-    $('txt').textContent = text.replace(/\n/g, ' | ') + ' · ' + via + ' ' + Math.round(performance.now() - t0) + ' ms';
+    $('first').textContent = first; $('txt').textContent = text.split('\n').slice(1).join('\n');
+    $('meta').textContent = job.g + ' · ' + job.d + ' · ' + via + ' ' + Math.round(performance.now() - t0) + ' ms';
     if (queue.length >= FLUSH_N) flush();
-  } catch (e) { $('size').textContent = 'Lỗi đọc, quét lại'; showErr(String(e.message || e)); }
+  } catch (e) { $('first').textContent = 'Lỗi đọc, quét lại'; showErr(String(e.message || e)); }
 }
 async function loop(){
   while (true) {
-    if (jobs.length) { const j = jobs.shift(); await scan(true, j); ui(); }
-    else if (auto && stream && localOK) {
-      const op = $('order').selectedOptions[0], cv = grab();
-      if (op && op.dataset.d && cv) await scan(false, { cv: cv, g: op.dataset.g, d: op.dataset.d });
-    }
+    if (jobs.length) { await scan(true, jobs.shift()); ui(); }
+    else if (auto && stream && localOK && ready_()) { const cv = grab(); if (cv) await scan(false, { cv: cv, g: cur.giao, d: cur.don }); }
     await sleep(120);
   }
 }
-
 $('auto').onclick = () => { auto = !auto; $('auto').classList.toggle('on', auto); $('auto').textContent = 'Tự quét: ' + (auto ? 'Bật' : 'Tắt'); armed = true; };
-$('undo').onclick = () => { if (queue.length) { queue.pop(); persist(); ui(); lastText = ''; armed = true; $('size').textContent = 'Đã hủy tem vừa quét'; $('txt').textContent = ''; } else $('size').textContent = 'Tem đó đã gửi lên sheet'; };
+$('undo').onclick = () => { if (queue.length) { queue.pop(); persist(); ui(); lastText = ''; armed = true; $('first').textContent = 'Đã hủy tem vừa quét'; $('txt').textContent = ''; $('meta').textContent = ''; } else $('first').textContent = 'Tem đó đã gửi lên sheet'; };
 
-// 5) Gửi nền theo lô, báo lỗi rõ ràng
+// ===== 5) Gửi nền theo lô =====
 function flush(){
   if (sending || !queue.length) return;
   sending = true; const batch = queue.splice(0, 60); persist();
